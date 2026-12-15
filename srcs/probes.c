@@ -1,5 +1,11 @@
 #include "ft_traceroute.h"
 
+/* Same values as real traceroute's defaults (-w 5,3,10) */
+#define SAME_HOP_FACTOR 3.0
+#define NEXT_HOP_FACTOR 10.0
+/* added to the RTT so that very fast networks still leave some time for a late reply */
+#define RTT_MARGIN_MS 1.0
+
 /* State of one trace. Probe number i goes to port dest_port + i and belongs to hop
  * first_ttl + i / nqueries, so a reply identifies its probe by the port it quotes. */
 typedef struct s_run {
@@ -17,11 +23,6 @@ typedef struct s_run {
 static double elapsed_ms(const struct timeval *from, const struct timeval *to) {
 	return (double)(to->tv_sec - from->tv_sec) * 1000.0 +
 	       (double)(to->tv_usec - from->tv_usec) / 1000.0;
-}
-
-/* true when a is strictly later than b */
-static bool is_after(const struct timeval *a, const struct timeval *b) {
-	return a->tv_sec > b->tv_sec || (a->tv_sec == b->tv_sec && a->tv_usec > b->tv_usec);
 }
 
 static void finish_probe(t_run *run, t_probe *probe) {
@@ -147,31 +148,63 @@ static void apply_reply(t_run *run, const struct sockaddr_in *from, const struct
 		set_end(run, index);
 }
 
-/* Time left before the oldest pending probe times out (probes are sent in order, so the
- * oldest pending one is also the first to expire). */
-static struct timeval time_to_next_timeout(t_run *run, const struct timeval *now) {
-	struct timeval wait = {0, 0};
-	struct timeval deadline;
+/* How long to wait for a probe, in ms. The wait time (5 s by default) is only the maximum:
+ * like real traceroute, a reply we already have tells how long is reasonable. Three times the
+ * RTT of another probe of the same hop, or else ten times the RTT of a later hop. */
+static double probe_timeout_ms(const t_run *run, int index) {
+	double max = run->options->waittime * 1000.0;
+	int hop_start = index - index % run->nqueries;
+	int hop_end = hop_start + run->nqueries;
 
+	for (int i = hop_start; i < run->next_send; i++) {
+		const t_probe *probe = &run->probes[i];
+		double timeout;
+
+		if (!probe->replied)
+			continue;
+		timeout = (probe->rtt + RTT_MARGIN_MS) * (i < hop_end ? SAME_HOP_FACTOR : NEXT_HOP_FACTOR);
+		return timeout < max ? timeout : max;
+	}
+	return max;
+}
+
+/* Moves scan_from to the oldest pending probe. Returns false when nothing is pending. */
+static bool find_oldest_pending(t_run *run) {
 	while (run->scan_from < run->next_send && run->probes[run->scan_from].state == PROBE_DONE)
 		run->scan_from++;
-	if (run->scan_from >= run->next_send)
+	return run->scan_from < run->next_send;
+}
+
+/* Time left before the oldest pending probe times out, zero when it already has. Only the
+ * oldest one matters: it is the one that keeps its hop, and every later hop, from printing. */
+static struct timeval time_to_next_timeout(t_run *run, const struct timeval *now) {
+	struct timeval wait = {0, 0};
+	double left_us;
+
+	if (!find_oldest_pending(run))
 		return wait;
-	deadline = run->probes[run->scan_from].sent;
-	deadline.tv_sec += run->options->waittime;
-	if (is_after(&deadline, now))
-		timersub(&deadline, now, &wait);
+	left_us = (probe_timeout_ms(run, run->scan_from) -
+	           elapsed_ms(&run->probes[run->scan_from].sent, now)) *
+	          1000.0;
+	if (left_us > 0) {
+		/* one more microsecond, so that the rounding never wakes us up too early */
+		long us = (long)left_us + 1;
+
+		wait.tv_sec = us / 1000000;
+		wait.tv_usec = us % 1000000;
+	}
 	return wait;
 }
 
+/* Gives up on the probes that waited long enough, oldest first. Stops at the first one that
+ * still has time left: the ones after it can still be answered. */
 static void expire_probes(t_run *run, const struct timeval *now) {
-	for (int i = run->scan_from; i < run->next_send; i++) {
-		t_probe *probe = &run->probes[i];
-		struct timeval deadline = probe->sent;
+	while (find_oldest_pending(run)) {
+		t_probe *probe = &run->probes[run->scan_from];
 
-		deadline.tv_sec += run->options->waittime;
-		if (probe->state == PROBE_PENDING && !is_after(&deadline, now))
-			finish_probe(run, probe);
+		if (elapsed_ms(&probe->sent, now) < probe_timeout_ms(run, run->scan_from))
+			return;
+		finish_probe(run, probe);
 	}
 }
 
