@@ -1,5 +1,6 @@
 #include "ft_traceroute.h"
 
+#ifdef FT_BONUS
 void get_hostname(const struct sockaddr_in *addr, char *hostname, size_t len, const char *ip_str) {
 	int ret;
 
@@ -10,16 +11,20 @@ void get_hostname(const struct sockaddr_in *addr, char *hostname, size_t len, co
 		snprintf(hostname, len, "%s", ip_str);
 	}
 }
+#endif
 
 /* Prints the address of a hop, with the single space that separates it from what precedes. */
 static void print_address(const struct sockaddr_in *addr, const char *ip_str, t_names_mode names) {
+	(void)addr; /* only the bonus build looks names up */
 	if (names == NAMES_HIDDEN) {
 		printf(" %s", ip_str);
+#ifdef FT_BONUS
 	} else if (names == NAMES_LOOKUP) {
 		char hostname[NI_MAXHOST];
 
 		get_hostname(addr, hostname, sizeof(hostname), ip_str);
 		printf(" %s (%s)", hostname, ip_str);
+#endif
 	} else {
 		printf(" %s (%s)", ip_str, ip_str);
 	}
