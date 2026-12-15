@@ -20,8 +20,10 @@ How it works:
 - Probe `i` goes to UDP port `port + i` from one bound source port. A reply is accepted only if
   the ICMP packet quotes that destination port, our source port and our destination address, so
   other traffic on the raw socket is ignored. Lengths are checked before any header is read.
-- Several probes are in flight at once (`-N`, default 16), each with its own timeout, and hops
-  are printed in order when complete. A trace of silent hops costs one timeout, not one per probe.
+- Several probes are in flight at once (`-N`, default 16), and hops are printed in order when
+  complete. A trace of silent hops costs one timeout, not one per probe.
+- The 5 second timeout is a maximum: when another probe was already answered, its RTT shortens
+  the wait (3 times the RTT for the same hop, 10 times for a later hop), like real `traceroute`.
 - RTTs use the kernel receive timestamp (`SO_TIMESTAMP`), so printing or name lookups never
   inflate them.
 - The trace ends at the hop where the destination answers "port unreachable". Markers such as

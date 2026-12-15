@@ -142,6 +142,26 @@ if mount -t tmpfs none /run 2>/dev/null && mkdir -p /run/netns && ip netns add r
 	printf '%s\n' "$last" | grep -qE '^ [12]  .*\(10\.1\.0\.2\)  [0-9.]+ ms !H' &&
 		pass || fail "unreachable hop shows !H" "$out"
 	[ "$(printf '%s\n' "$out" | wc -l)" -le 3 ] && pass || fail "trace stops at the unreachable hop" "$out"
+
+	# A lost reply must not cost the whole 5 s when other probes were answered: the RTTs we
+	# already have shorten the wait, like in real traceroute.
+	ip netns exec r ip rule add ipproto udp dport 33435 blackhole
+	start=$(date +%s)
+	out=$("$BIN" 10.2.0.2 2>&1)
+	took=$(($(date +%s) - start))
+	printf '%s\n' "$out" | sed -n 2p | grep -qE '^ 1  [^ ]+ \(10\.1\.0\.2\)  [0-9.]+ ms \*  [0-9.]+ ms$' &&
+		[ "$took" -le 2 ] && pass || fail "one lost probe does not cost 5 s (took ${took}s)" "$out"
+	ip netns exec r ip rule del ipproto udp dport 33435 blackhole
+
+	# the same with a router that never answers, between us and the destination
+	ip netns exec r ip rule add iif lo to 10.1.0.1 blackhole
+	start=$(date +%s)
+	out=$("$BIN" 10.2.0.2 2>&1)
+	took=$(($(date +%s) - start))
+	[ "$(printf '%s\n' "$out" | sed -n 2p)" = " 1  * * *" ] &&
+		printf '%s\n' "$out" | sed -n 3p | grep -q '(10\.2\.0\.2)' && [ "$took" -le 2 ] &&
+		pass || fail "a silent router does not cost 5 s (took ${took}s)" "$out"
+	ip netns exec r ip rule del iif lo to 10.1.0.1 blackhole
 else
 	fail "could not build the three-machine test network"
 fi
