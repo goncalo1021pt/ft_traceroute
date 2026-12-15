@@ -26,8 +26,9 @@ expect() {
 expect "no arguments"          1 "Destination address required"
 expect "help"                  0 "Usage: ft_traceroute" --help
 expect "help ignores the rest" 0 "Usage: ft_traceroute" --help 127.0.0.1
-expect "missing destination"   1 "Destination address required" -q 2
-expect "unknown option"        1 "usage error" -Z 127.0.0.1
+expect "missing destination"   1 "Destination address required" --
+expect "unknown option"        1 "usage error: try 'ft_traceroute --help'" -Z 127.0.0.1
+expect "two destinations"      1 "unexpected argument \`8.8.8.8'" 127.0.0.1 8.8.8.8
 expect "-l is gone"            1 "usage error" -l 1 127.0.0.1
 # every option except --help exists only in the bonus build
 if "$BIN" --help | grep -q -- '^  -n '; then

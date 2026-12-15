@@ -66,7 +66,6 @@ static int send_probe(t_run *run, int index) {
 	}
 	probe->state = PROBE_PENDING;
 	run->in_flight++;
-	traceroute->stats.packets_sent++;
 	return 0;
 }
 
@@ -142,7 +141,6 @@ static void apply_reply(t_run *run, const struct sockaddr_in *from, const struct
 	probe->icmp_type = reply->type;
 	probe->icmp_code = reply->code;
 	probe->rtt = elapsed_ms(&probe->sent, when);
-	run->traceroute->stats.packets_received++;
 	finish_probe(run, probe);
 	if (reply->type == ICMP_DEST_UNREACH)
 		set_end(run, index);

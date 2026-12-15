@@ -18,18 +18,11 @@ void initialize_program(t_options *options, t_traceroute *traceroute) {
 
 	traceroute->sockfd = -1;
 	traceroute->send_sockfd = -1;
-	traceroute->identifier = (uint16_t)(getpid() & 0xFFFF);
-	traceroute->sequence = 0;
-	traceroute->current_ttl = 1;
 }
 
 void free_options(t_options *options) {
 	free(options->interface);
 	free(options->src_addr);
-}
-
-void print_options(t_options *options) {
-	(void)options;
 }
 
 void print_help(void) {
@@ -154,14 +147,18 @@ int parse_options(int argc, char **argv, t_traceroute *traceroute, t_options *op
 			case OPT_HELP:
 				options->help = true;
 				return OPT_HELP;
-			default:
-				fprintf(stderr, "ft_traceroute: usage error: Destination address required\n");
+			default: /* getopt_long already said what is wrong with the option */
+				fprintf(stderr, "ft_traceroute: usage error: try 'ft_traceroute --help'\n");
 				return 1;
 		}
 	}
 
 	if (optind >= argc) {
 		fprintf(stderr, "ft_traceroute: usage error: Destination address required\n");
+		return 1;
+	}
+	if (optind + 1 < argc) {
+		fprintf(stderr, "ft_traceroute: usage error: unexpected argument `%s'\n", argv[optind + 1]);
 		return 1;
 	}
 	if (options->first_ttl > options->max_hops) {

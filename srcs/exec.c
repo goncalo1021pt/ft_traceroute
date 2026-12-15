@@ -50,7 +50,6 @@ int init_traceroute(t_traceroute *traceroute, const t_options *options) {
 		return -1;
 	}
 
-	traceroute->current_ttl = options->first_ttl;
 	traceroute->dest_port = options->port;
 
 	return 0;
