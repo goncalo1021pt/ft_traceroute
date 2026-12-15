@@ -42,11 +42,6 @@ typedef enum e_long_options {
 	OPT_HELP = 1000
 } t_long_options;
 
-typedef struct s_traceroute_stats {
-	int packets_sent;
-	int packets_received;
-} t_traceroute_stats;
-
 typedef enum e_probe_state {
 	PROBE_UNSENT,
 	PROBE_PENDING,
@@ -93,18 +88,13 @@ typedef struct s_traceroute {
 	int sockfd;
 	int send_sockfd;
 	struct sockaddr_in dest_addr;
-	uint16_t identifier;
-	uint16_t sequence;
-	int current_ttl;
 	int dest_port;
 	uint16_t src_port;
-	t_traceroute_stats stats;
 } t_traceroute;
 
 // parser.c
 void initialize_program(t_options *options, t_traceroute *traceroute);
 void free_options(t_options *options);
-void print_options(t_options *options);
 void print_help(void);
 int parse_options(int argc, char **argv, t_traceroute *traceroute, t_options *options);
 

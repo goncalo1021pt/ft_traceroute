@@ -51,6 +51,14 @@ static void test_missing_destination(void) {
 	CHECK_INT(parse(&tr, &opts, 3, argv), 1);
 }
 
+static void test_extra_argument(void) {
+	t_traceroute tr;
+	t_options opts;
+	char *argv[] = {"ft_traceroute", "127.0.0.1", "8.8.8.8", NULL};
+
+	CHECK_INT(parse(&tr, &opts, 3, argv), 1);
+}
+
 static void test_help(void) {
 	t_traceroute tr;
 	t_options opts;
@@ -283,6 +291,7 @@ int main(void) {
 	RUN(test_defaults);
 	RUN(test_no_arguments);
 	RUN(test_missing_destination);
+	RUN(test_extra_argument);
 	RUN(test_help);
 	RUN(test_unknown_option);
 #ifdef FT_BONUS
