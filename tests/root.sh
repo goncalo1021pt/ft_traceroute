@@ -31,6 +31,9 @@ fail() {
 	[ -n "$2" ] && printf '  %s\n' "$2"
 }
 
+# every option except --help exists only in the bonus build
+"$BIN" --help | grep -q -- '^  -n ' && BONUS=1 || BONUS=0
+
 # number of RTT values ("1.234 ms") printed in the given text
 count_rtts() {
 	printf '%s\n' "$1" | grep -o ' ms' | wc -l
@@ -47,47 +50,56 @@ printf '%s\n' "$out" | head -n 1 | grep -qF 'ft_traceroute to 127.0.0.1 (127.0.0
 printf '%s\n' "$out" | sed -n 2p | grep -qE '^ 1  .*\(127\.0\.0\.1\)' &&
 	pass || fail "hop line format" "$(printf '%s\n' "$out" | sed -n 2p)"
 
-# Names: never resolved by default ("ip (ip)"), looked up with --resolve-hostnames, and -n
-# prints the address only.
+# Names: the mandatory build never resolves them (it prints "ip (ip)"), the bonus build
+# does (and -n turns it off). The mandatory binary must not even contain the lookup call.
 line=$("$BIN" 127.0.0.1 2>&1 | sed -n 2p)
-printf '%s\n' "$line" | grep -qE '^ 1  127\.0\.0\.1 \(127\.0\.0\.1\)  ' && pass || fail "no DNS by default" "$line"
-line=$("$BIN" --resolve-hostnames 127.0.0.1 2>&1 | sed -n 2p)
-printf '%s\n' "$line" | grep -qE '^ 1  localhost \(127\.0\.0\.1\)  ' && pass || fail "--resolve-hostnames" "$line"
-line=$("$BIN" -n 127.0.0.1 2>&1 | sed -n 2p)
-printf '%s\n' "$line" | grep -qE '^ 1  127\.0\.0\.1  [0-9.]+ ms  [0-9.]+ ms  [0-9.]+ ms$' &&
-	pass || fail "-n prints the address only" "$line"
+if [ "$BONUS" -eq 1 ]; then
+	printf '%s\n' "$line" | grep -qE '^ 1  localhost \(127\.0\.0\.1\)  ' && pass || fail "bonus resolves names" "$line"
+	line=$("$BIN" -n 127.0.0.1 2>&1 | sed -n 2p)
+	printf '%s\n' "$line" | grep -qE '^ 1  127\.0\.0\.1  [0-9.]+ ms  [0-9.]+ ms  [0-9.]+ ms$' &&
+		pass || fail "-n prints the address only" "$line"
+else
+	printf '%s\n' "$line" | grep -qE '^ 1  127\.0\.0\.1 \(127\.0\.0\.1\)  ' && pass || fail "mandatory prints ip (ip)" "$line"
+	if command -v nm >/dev/null 2>&1; then
+		nm "$BIN" 2>/dev/null | grep -q getnameinfo && fail "mandatory binary does no reverse DNS" || pass
+	fi
+fi
 
 # output must match real traceroute's layout: no trailing whitespace anywhere
 printf '%s\n' "$out" | grep -q '[[:space:]]$' && fail "no trailing whitespace" "$(printf '%s\n' "$out" | cat -A)" || pass
 printf '%s\n' "$out" | sed -n 2p | grep -qE '^ 1  [^ ]+ \(127\.0\.0\.1\)  [0-9.]+ ms  [0-9.]+ ms  [0-9.]+ ms$' &&
 	pass || fail "exact hop line layout" "$(printf '%s\n' "$out" | sed -n 2p | cat -A)"
 
-# -q controls how many probes are sent per hop, including both limits
-for q in 1 2 5 10; do
-	out=$("$BIN" -q "$q" 127.0.0.1 2>&1)
-	[ "$(count_rtts "$out")" -eq "$q" ] && pass || fail "-q $q prints $q RTTs" "$out"
-done
-out=$("$BIN" --queries=4 127.0.0.1 2>&1)
-[ "$(count_rtts "$out")" -eq 4 ] && pass || fail "--queries=4 prints 4 RTTs" "$out"
+if [ "$BONUS" -eq 1 ]; then
+	# -q controls how many probes are sent per hop, including both limits
+	for q in 1 2 5 10; do
+		out=$("$BIN" -q "$q" 127.0.0.1 2>&1)
+		[ "$(count_rtts "$out")" -eq "$q" ] && pass || fail "-q $q prints $q RTTs" "$out"
+	done
+	out=$("$BIN" --queries=4 127.0.0.1 2>&1)
+	[ "$(count_rtts "$out")" -eq 4 ] && pass || fail "--queries=4 prints 4 RTTs" "$out"
 
-# -m changes the header
-out=$("$BIN" -m 5 127.0.0.1 2>&1)
-printf '%s\n' "$out" | head -n 1 | grep -qF '5 hops max' && pass || fail "-m 5 shows 5 hops max" "$out"
+	# -m changes the header
+	out=$("$BIN" -m 5 127.0.0.1 2>&1)
+	printf '%s\n' "$out" | head -n 1 | grep -qF '5 hops max' && pass || fail "-m 5 shows 5 hops max" "$out"
+fi
 
 # a hostname that resolves to loopback
 out=$("$BIN" localhost 2>&1)
 printf '%s\n' "$out" | head -n 1 | grep -qF 'ft_traceroute to localhost (127.0.0.1)' &&
 	pass || fail "trace by hostname" "$(printf '%s\n' "$out" | head -n 1)"
 
-# Hops that never answer print only stars (10.9.9.0/24 is routed to lo, where nothing replies).
-# All probes of the three hops wait together, so this takes one timeout (5 s), not nine.
-ip route add 10.9.9.0/24 dev lo 2>/dev/null
-start=$(date +%s)
-out=$("$BIN" -m 3 10.9.9.9 2>&1)
-took=$(($(date +%s) - start))
-[ "$(printf '%s\n' "$out" | sed -n 2p)" = " 1  * * *" ] && [ "$(printf '%s\n' "$out" | sed -n 4p)" = " 3  * * *" ] &&
-	pass || fail "silent hops print only stars" "$(printf '%s\n' "$out" | cat -A)"
-[ "$took" -ge 5 ] && [ "$took" -le 7 ] && pass || fail "silent hops share one timeout (took ${took}s, expected 5-7)"
+if [ "$BONUS" -eq 1 ]; then
+	# Hops that never answer print only stars (10.9.9.0/24 is routed to lo, where nothing replies).
+	# All probes of the three hops wait together, so this takes one timeout (5 s), not nine.
+	ip route add 10.9.9.0/24 dev lo 2>/dev/null
+	start=$(date +%s)
+	out=$("$BIN" -m 3 10.9.9.9 2>&1)
+	took=$(($(date +%s) - start))
+	[ "$(printf '%s\n' "$out" | sed -n 2p)" = " 1  * * *" ] && [ "$(printf '%s\n' "$out" | sed -n 4p)" = " 3  * * *" ] &&
+		pass || fail "silent hops print only stars" "$(printf '%s\n' "$out" | cat -A)"
+	[ "$took" -ge 5 ] && [ "$took" -le 7 ] && pass || fail "silent hops share one timeout (took ${took}s, expected 5-7)"
+fi
 
 # Three machines in a row:  us -- router (10.1.0.2 / 10.2.0.1) -- destination (10.2.0.2)
 # This is the only way to see TTL-exceeded replies, markers and several hops locally.
@@ -113,20 +125,24 @@ if mount -t tmpfs none /run 2>/dev/null && mkdir -p /run/netns && ip netns add r
 	printf '%s\n' "$out" | sed -n 3p | grep -qE '^ 2  [^ ]+ \(10\.2\.0\.2\)  [0-9.]+ ms  [0-9.]+ ms  [0-9.]+ ms$' &&
 		pass || fail "hop 2 is the destination" "$(printf '%s\n' "$out" | sed -n 3p)"
 
-	out=$("$BIN" -q 10 10.2.0.2 2>&1)
-	[ "$(count_rtts "$(printf '%s\n' "$out" | sed -n 2p)")" -eq 10 ] &&
-		[ "$(count_rtts "$(printf '%s\n' "$out" | sed -n 3p)")" -eq 10 ] &&
-		pass || fail "-q 10 gets ten answers on every hop" "$out"
+	if [ "$BONUS" -eq 1 ]; then
+		out=$("$BIN" -q 10 10.2.0.2 2>&1)
+		[ "$(count_rtts "$(printf '%s\n' "$out" | sed -n 2p)")" -eq 10 ] &&
+			[ "$(count_rtts "$(printf '%s\n' "$out" | sed -n 3p)")" -eq 10 ] &&
+			pass || fail "-q 10 gets ten answers on every hop" "$out"
+	fi
 
 	# The router answers "host unreachable" for 10.3.0.0/24. Depending on the kernel it does so
 	# at the first or at the second hop (route lookup before or after the TTL check), so only
 	# check that the trace ends there, on the router's line, with the marker.
-	# -N only changes how many probes are in flight, never what is printed
-	ref=$("$BIN" 10.2.0.2 2>&1 | sed 's/[0-9.]* ms/X ms/g')
-	for n in 1 2 5; do
-		out=$("$BIN" -N "$n" 10.2.0.2 2>&1 | sed 's/[0-9.]* ms/X ms/g')
-		[ "$out" = "$ref" ] && pass || fail "-N $n prints the same hops as the default" "$out"
-	done
+	if [ "$BONUS" -eq 1 ]; then
+		# -N only changes how many probes are in flight, never what is printed
+		ref=$("$BIN" 10.2.0.2 2>&1 | sed 's/[0-9.]* ms/X ms/g')
+		for n in 1 2 5; do
+			out=$("$BIN" -N "$n" 10.2.0.2 2>&1 | sed 's/[0-9.]* ms/X ms/g')
+			[ "$out" = "$ref" ] && pass || fail "-N $n prints the same hops as the default" "$out"
+		done
+	fi
 
 	# The kernel still drops some ICMP errors for unroutable destinations, and real traceroute
 	# loses the same replies, so a lost answer gets a few more tries before it counts as a failure.
@@ -172,40 +188,43 @@ code=$?
 [ "$code" -eq 2 ] && [ "$(printf '%s\n' "$out" | grep -c 'Network is unreachable')" -eq 1 ] &&
 	pass || fail "no route fails once with exit 2" "exit $code: $out"
 
-# repeated string options must not leak or crash
-"$BIN" -i lo -i lo -s 127.0.0.1 -s 127.0.0.1 -t 1 -q 1 127.0.0.1 >/dev/null 2>&1
-[ $? -eq 0 ] && pass || fail "repeated string options are accepted"
+if [ "$BONUS" -eq 1 ]; then
+	# repeated string options must not leak or crash
+	"$BIN" -i lo -i lo -s 127.0.0.1 -s 127.0.0.1 -t 1 -q 1 127.0.0.1 >/dev/null 2>&1
+	[ $? -eq 0 ] && pass || fail "repeated string options are accepted"
 
-# -f starts at a later hop: the first line printed is that hop
-out=$("$BIN" -f 2 -m 3 -q 1 10.2.0.2 2>&1)
-[ "$(printf '%s\n' "$out" | wc -l)" -eq 2 ] &&
-	printf '%s\n' "$out" | sed -n 2p | grep -qE '^ 2  [^ ]+ \(10\.2\.0\.2\)  [0-9.]+ ms$' &&
-	pass || fail "-f 2 starts at hop 2" "$out"
-# -w: a silent hop gives up after that many seconds
-start=$(date +%s)
-"$BIN" -w 1 -m 2 -q 1 10.9.9.9 >/dev/null 2>&1
-took=$(($(date +%s) - start))
-[ "$took" -le 3 ] && pass || fail "-w 1 waits one second (took ${took}s)"
-# -t, -s and -i still reach the destination
-"$BIN" -t 16 -q 1 10.2.0.2 >/dev/null 2>&1
-[ $? -eq 0 ] && pass || fail "-t 16 works"
-out=$("$BIN" -s 10.1.0.1 -q 1 10.2.0.2 2>&1)
-printf '%s\n' "$out" | tail -1 | grep -q '10\.2\.0\.2' && pass || fail "-s with our own address works" "$out"
-out=$("$BIN" -s 10.9.9.9 10.2.0.2 2>&1)
-[ $? -eq 2 ] && pass || fail "-s with an address that is not ours exits 2" "$out"
-out=$("$BIN" -s nonsense 10.2.0.2 2>&1)
-[ $? -eq 2 ] && printf '%s' "$out" | grep -q 'invalid source address' && pass ||
-	fail "-s nonsense is rejected" "$out"
-out=$("$BIN" -i v1 -q 1 10.2.0.2 2>&1)
-printf '%s\n' "$out" | tail -1 | grep -q '10\.2\.0\.2' && pass || fail "-i v1 works" "$out"
-out=$("$BIN" -i nosuchif 10.2.0.2 2>&1)
-[ $? -eq 2 ] && printf '%s' "$out" | grep -q 'cannot use interface' && pass ||
-	fail "-i with an unknown interface exits 2" "$out"
+	# -f starts at a later hop: the first line printed is that hop
+	out=$("$BIN" -f 2 -m 3 -q 1 10.2.0.2 2>&1)
+	[ "$(printf '%s\n' "$out" | wc -l)" -eq 2 ] &&
+		printf '%s\n' "$out" | sed -n 2p | grep -qE '^ 2  [^ ]+ \(10\.2\.0\.2\)  [0-9.]+ ms$' &&
+		pass || fail "-f 2 starts at hop 2" "$out"
+	# -w: a silent hop gives up after that many seconds
+	start=$(date +%s)
+	"$BIN" -w 1 -m 2 -q 1 10.9.9.9 >/dev/null 2>&1
+	took=$(($(date +%s) - start))
+	[ "$took" -le 3 ] && pass || fail "-w 1 waits one second (took ${took}s)"
+	# -t, -s and -i still reach the destination
+	"$BIN" -t 16 -q 1 10.2.0.2 >/dev/null 2>&1
+	[ $? -eq 0 ] && pass || fail "-t 16 works"
+	out=$("$BIN" -s 10.1.0.1 -q 1 10.2.0.2 2>&1)
+	printf '%s\n' "$out" | tail -1 | grep -q '10\.2\.0\.2' && pass || fail "-s with our own address works" "$out"
+	out=$("$BIN" -s 10.9.9.9 10.2.0.2 2>&1)
+	[ $? -eq 2 ] && pass || fail "-s with an address that is not ours exits 2" "$out"
+	out=$("$BIN" -s nonsense 10.2.0.2 2>&1)
+	[ $? -eq 2 ] && printf '%s' "$out" | grep -q 'invalid source address' && pass ||
+		fail "-s nonsense is rejected" "$out"
+	out=$("$BIN" -i v1 -q 1 10.2.0.2 2>&1)
+	printf '%s\n' "$out" | tail -1 | grep -q '10\.2\.0\.2' && pass || fail "-i v1 works" "$out"
+	out=$("$BIN" -i nosuchif 10.2.0.2 2>&1)
+	[ $? -eq 2 ] && printf '%s' "$out" | grep -q 'cannot use interface' && pass ||
+		fail "-i with an unknown interface exits 2" "$out"
+fi
 
 # valgrind: no leaks, no invalid accesses, no leaked descriptors (skipped when absent or sanitized)
 if command -v valgrind >/dev/null 2>&1 && ! nm "$BIN" 2>/dev/null | grep -q __asan_init; then
+	[ "$BONUS" -eq 1 ] && vg_args="-i lo -s 127.0.0.1 -t 8 -f 1 -w 2 -q 2" || vg_args=""
 	valgrind --error-exitcode=99 --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all \
-		"$BIN" -i lo -s 127.0.0.1 -t 8 -f 1 -w 2 --resolve-hostnames -q 2 127.0.0.1 >/dev/null 2>vg.log
+		"$BIN" $vg_args 127.0.0.1 >/dev/null 2>vg.log
 	if [ $? -eq 99 ]; then
 		fail "valgrind is clean" "see $(pwd)/vg.log"
 	else
