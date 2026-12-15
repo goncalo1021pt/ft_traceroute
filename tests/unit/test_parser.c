@@ -24,7 +24,11 @@ static void test_defaults(void) {
 	CHECK_INT(opts.waittime, 5);
 	CHECK_INT(opts.port, 33434);
 	CHECK_INT(opts.squeries, 16);
+#ifdef FT_BONUS
+	CHECK_INT(opts.names, NAMES_LOOKUP);
+#else
 	CHECK_INT(opts.names, NAMES_NONE);
+#endif
 	CHECK_INT(opts.help, 0);
 	CHECK_INT(opts.tos, 0);
 	CHECK(opts.interface == NULL);
@@ -64,6 +68,7 @@ static void test_unknown_option(void) {
 	CHECK_INT(parse(&tr, &opts, 3, argv), 1);
 }
 
+#ifdef FT_BONUS
 static void test_numeric_options(void) {
 	t_traceroute tr;
 	t_options opts;
@@ -110,7 +115,7 @@ static void test_repeated_string_option(void) {
 	free_options(&opts);
 }
 
-static void test_more_numbers(void) {
+static void test_bonus_numbers(void) {
 	t_traceroute tr;
 	t_options opts;
 	char *good[] = {"ft_traceroute", "-f", "4", "-w", "2", "-t", "16", "127.0.0.1", NULL};
@@ -250,17 +255,29 @@ static void test_numbers_that_wrap(void) {
 	CHECK_INT(parse(&tr, &opts, 4, trailing_q), 1);
 }
 
-static void test_names_flags(void) {
+static void test_numeric_flag(void) {
 	t_traceroute tr;
 	t_options opts;
 	char *argv[] = {"ft_traceroute", "-n", "127.0.0.1", NULL};
-	char *resolve[] = {"ft_traceroute", "--resolve-hostnames", "127.0.0.1", NULL};
 
 	CHECK_INT(parse(&tr, &opts, 3, argv), 0);
 	CHECK_INT(opts.names, NAMES_HIDDEN);
-	CHECK_INT(parse(&tr, &opts, 3, resolve), 0);
-	CHECK_INT(opts.names, NAMES_LOOKUP);
 }
+#else
+/* --help is the only option of the mandatory build */
+static void test_bonus_flags_absent(void) {
+	t_traceroute tr;
+	t_options opts;
+	char *flags[] = {"-m", "-p", "-q", "-N",         "-f",     "-w",        "-t",
+	                 "-s", "-i", "-n", "--max-hops", "--port", "--queries", "--sim-queries"};
+
+	for (size_t i = 0; i < sizeof(flags) / sizeof(flags[0]); i++) {
+		char *argv[] = {"ft_traceroute", flags[i], "1", "127.0.0.1", NULL};
+
+		CHECK_INT(parse(&tr, &opts, 4, argv), 1);
+	}
+}
+#endif
 
 int main(void) {
 	RUN(test_defaults);
@@ -268,18 +285,22 @@ int main(void) {
 	RUN(test_missing_destination);
 	RUN(test_help);
 	RUN(test_unknown_option);
+#ifdef FT_BONUS
 	RUN(test_numeric_options);
-	RUN(test_names_flags);
+	RUN(test_numeric_flag);
 	RUN(test_long_options);
 	RUN(test_string_options);
 	RUN(test_repeated_string_option);
-	RUN(test_more_numbers);
+	RUN(test_bonus_numbers);
 	RUN(test_options_after_destination);
 	RUN(test_queries_bounds);
 	RUN(test_rejected_queries_keep_default);
 	RUN(test_max_hops_validation);
 	RUN(test_port_validation);
 	RUN(test_numbers_that_wrap);
+#else
+	RUN(test_bonus_flags_absent);
+#endif
 
 	printf("\n%d checks, %d failed\n", g_tests_run, g_tests_failed);
 	return g_tests_failed != 0;

@@ -9,7 +9,11 @@ void initialize_program(t_options *options, t_traceroute *traceroute) {
 	options->nqueries = 3;
 	options->waittime = 5;
 	options->squeries = DEFAULT_SIM_QUERIES;
+#ifdef FT_BONUS
+	options->names = NAMES_LOOKUP;
+#else
 	options->names = NAMES_NONE;
+#endif
 	options->port = 33434;
 
 	traceroute->sockfd = -1;
@@ -31,6 +35,7 @@ void print_options(t_options *options) {
 void print_help(void) {
 	printf("Usage: ft_traceroute [options] <destination>\n");
 	printf("Options:\n");
+#ifdef FT_BONUS
 	printf("  -m, --max-hops <hops>         Maximum number of hops\n");
 	printf("  -p, --port <port>             Port to use\n");
 	printf("  -q, --queries <queries>       Number of queries per hop\n");
@@ -40,11 +45,12 @@ void print_help(void) {
 	printf("  -t, --tos <tos>               Type of service, 0-255\n");
 	printf("  -s, --source <address>        Source address of the probes\n");
 	printf("  -i, --interface <interface>   Send the probes through this interface\n");
-	printf("  -n                            Print hop addresses only\n");
-	printf("  --resolve-hostnames           Resolve hop addresses to host names\n");
+	printf("  -n                            Do not resolve IP addresses to host names\n");
+#endif
 	printf("  --help                        Show this help message\n");
 }
 
+#ifdef FT_BONUS
 /* Strict decimal parser: the whole string must be a number inside [min, max]. */
 static bool parse_number(const char *str, long min, long max, long *out) {
 	char *end;
@@ -73,21 +79,21 @@ static int parse_int_option(const char *arg, long min, long max, int *out, const
 }
 
 #define SHORT_OPTIONS "m:p:q:N:f:w:t:s:i:n"
+#else
+#define SHORT_OPTIONS ""
+#endif
 
 int parse_options(int argc, char **argv, t_traceroute *traceroute, t_options *options) {
 	int opt;
-	struct option long_options[] = {{"max-hops", required_argument, NULL, 'm'},
-	                                {"port", required_argument, NULL, 'p'},
-	                                {"queries", required_argument, NULL, 'q'},
-	                                {"sim-queries", required_argument, NULL, 'N'},
-	                                {"first-ttl", required_argument, NULL, 'f'},
-	                                {"wait", required_argument, NULL, 'w'},
-	                                {"tos", required_argument, NULL, 't'},
-	                                {"source", required_argument, NULL, 's'},
-	                                {"interface", required_argument, NULL, 'i'},
-	                                {"resolve-hostnames", no_argument, NULL, OPT_RESOLVE},
-	                                {"help", no_argument, NULL, OPT_HELP},
-	                                {NULL, 0, NULL, 0}};
+	struct option long_options[] = {
+#ifdef FT_BONUS
+	    {"max-hops", required_argument, NULL, 'm'},  {"port", required_argument, NULL, 'p'},
+	    {"queries", required_argument, NULL, 'q'},   {"sim-queries", required_argument, NULL, 'N'},
+	    {"first-ttl", required_argument, NULL, 'f'}, {"wait", required_argument, NULL, 'w'},
+	    {"tos", required_argument, NULL, 't'},       {"source", required_argument, NULL, 's'},
+	    {"interface", required_argument, NULL, 'i'},
+#endif
+	    {"help", no_argument, NULL, OPT_HELP},       {NULL, 0, NULL, 0}};
 
 	if (argc < 2) {
 		fprintf(stderr, "ft_traceroute: usage error: Destination address required\n");
@@ -95,6 +101,7 @@ int parse_options(int argc, char **argv, t_traceroute *traceroute, t_options *op
 	}
 	while ((opt = getopt_long(argc, argv, SHORT_OPTIONS, long_options, NULL)) != -1) {
 		switch (opt) {
+#ifdef FT_BONUS
 			case 'm':
 				if (parse_int_option(optarg, 1, MAX_HOPS, &options->max_hops, "invalid hops value"))
 					return 1;
@@ -143,9 +150,7 @@ int parse_options(int argc, char **argv, t_traceroute *traceroute, t_options *op
 			case 'n':
 				options->names = NAMES_HIDDEN;
 				break;
-			case OPT_RESOLVE:
-				options->names = NAMES_LOOKUP;
-				break;
+#endif
 			case OPT_HELP:
 				options->help = true;
 				return OPT_HELP;
