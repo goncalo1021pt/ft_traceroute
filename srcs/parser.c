@@ -9,11 +9,7 @@ void initialize_program(t_options *options, t_traceroute *traceroute) {
 	options->nqueries = 3;
 	options->waittime = 5;
 	options->squeries = DEFAULT_SIM_QUERIES;
-#ifdef FT_BONUS
-	options->names = NAMES_LOOKUP;
-#else
 	options->names = NAMES_NONE;
-#endif
 	options->port = 33434;
 
 	traceroute->sockfd = -1;
@@ -39,14 +35,13 @@ void print_help(void) {
 	printf("  -p, --port <port>             Port to use\n");
 	printf("  -q, --queries <queries>       Number of queries per hop\n");
 	printf("  -N, --sim-queries <queries>   Number of simultaneous queries\n");
-#ifdef FT_BONUS
 	printf("  -f, --first-ttl <ttl>         Start from this hop (default 1)\n");
 	printf("  -w, --wait <seconds>          Seconds to wait for each reply (default 5)\n");
 	printf("  -t, --tos <tos>               Type of service, 0-255\n");
 	printf("  -s, --source <address>        Source address of the probes\n");
 	printf("  -i, --interface <interface>   Send the probes through this interface\n");
-	printf("  -n                            Do not resolve IP addresses to host names\n");
-#endif
+	printf("  -n                            Print hop addresses only\n");
+	printf("  --resolve-hostnames           Resolve hop addresses to host names\n");
 	printf("  --help                        Show this help message\n");
 }
 
@@ -77,23 +72,22 @@ static int parse_int_option(const char *arg, long min, long max, int *out, const
 	return 0;
 }
 
-#ifdef FT_BONUS
 #define SHORT_OPTIONS "m:p:q:N:f:w:t:s:i:n"
-#else
-#define SHORT_OPTIONS "m:p:q:N:"
-#endif
 
 int parse_options(int argc, char **argv, t_traceroute *traceroute, t_options *options) {
 	int opt;
-	struct option long_options[] = {
-	    {"max-hops", required_argument, NULL, 'm'},  {"port", required_argument, NULL, 'p'},
-	    {"queries", required_argument, NULL, 'q'},   {"sim-queries", required_argument, NULL, 'N'},
-#ifdef FT_BONUS
-	    {"first-ttl", required_argument, NULL, 'f'}, {"wait", required_argument, NULL, 'w'},
-	    {"tos", required_argument, NULL, 't'},       {"source", required_argument, NULL, 's'},
-	    {"interface", required_argument, NULL, 'i'},
-#endif
-	    {"help", no_argument, NULL, OPT_HELP},       {NULL, 0, NULL, 0}};
+	struct option long_options[] = {{"max-hops", required_argument, NULL, 'm'},
+	                                {"port", required_argument, NULL, 'p'},
+	                                {"queries", required_argument, NULL, 'q'},
+	                                {"sim-queries", required_argument, NULL, 'N'},
+	                                {"first-ttl", required_argument, NULL, 'f'},
+	                                {"wait", required_argument, NULL, 'w'},
+	                                {"tos", required_argument, NULL, 't'},
+	                                {"source", required_argument, NULL, 's'},
+	                                {"interface", required_argument, NULL, 'i'},
+	                                {"resolve-hostnames", no_argument, NULL, OPT_RESOLVE},
+	                                {"help", no_argument, NULL, OPT_HELP},
+	                                {NULL, 0, NULL, 0}};
 
 	if (argc < 2) {
 		fprintf(stderr, "ft_traceroute: usage error: Destination address required\n");
@@ -124,7 +118,6 @@ int parse_options(int argc, char **argv, t_traceroute *traceroute, t_options *op
 				                     "invalid simultaneous probes value"))
 					return 1;
 				break;
-#ifdef FT_BONUS
 			case 'f':
 				if (parse_int_option(optarg, 1, MAX_HOPS, &options->first_ttl,
 				                     "first hop out of range"))
@@ -150,7 +143,9 @@ int parse_options(int argc, char **argv, t_traceroute *traceroute, t_options *op
 			case 'n':
 				options->names = NAMES_HIDDEN;
 				break;
-#endif
+			case OPT_RESOLVE:
+				options->names = NAMES_LOOKUP;
+				break;
 			case OPT_HELP:
 				options->help = true;
 				return OPT_HELP;
