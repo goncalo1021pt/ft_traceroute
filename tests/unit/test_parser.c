@@ -24,11 +24,7 @@ static void test_defaults(void) {
 	CHECK_INT(opts.waittime, 5);
 	CHECK_INT(opts.port, 33434);
 	CHECK_INT(opts.squeries, 16);
-#ifdef FT_BONUS
-	CHECK_INT(opts.names, NAMES_LOOKUP);
-#else
 	CHECK_INT(opts.names, NAMES_NONE);
-#endif
 	CHECK_INT(opts.help, 0);
 	CHECK_INT(opts.tos, 0);
 	CHECK(opts.interface == NULL);
@@ -93,7 +89,6 @@ static void test_long_options(void) {
 	CHECK_STR(tr.ip_address, "10.0.0.1");
 }
 
-#ifdef FT_BONUS
 static void test_string_options(void) {
 	t_traceroute tr;
 	t_options opts;
@@ -115,7 +110,7 @@ static void test_repeated_string_option(void) {
 	free_options(&opts);
 }
 
-static void test_bonus_numbers(void) {
+static void test_more_numbers(void) {
 	t_traceroute tr;
 	t_options opts;
 	char *good[] = {"ft_traceroute", "-f", "4", "-w", "2", "-t", "16", "127.0.0.1", NULL};
@@ -151,19 +146,6 @@ static void test_bonus_numbers(void) {
 	CHECK_INT(parse(&tr, &opts, 4, tos_neg), 1);
 	CHECK_INT(parse(&tr, &opts, 4, gone), 1);
 }
-#else
-static void test_bonus_flags_absent(void) {
-	t_traceroute tr;
-	t_options opts;
-	char *flags[] = {"-f", "-w", "-t", "-s", "-i", "-l"};
-
-	for (size_t i = 0; i < sizeof(flags) / sizeof(flags[0]); i++) {
-		char *argv[] = {"ft_traceroute", flags[i], "1", "127.0.0.1", NULL};
-
-		CHECK_INT(parse(&tr, &opts, 4, argv), 1);
-	}
-}
-#endif
 
 static void test_options_after_destination(void) {
 	t_traceroute tr;
@@ -268,18 +250,16 @@ static void test_numbers_that_wrap(void) {
 	CHECK_INT(parse(&tr, &opts, 4, trailing_q), 1);
 }
 
-static void test_numeric_flag(void) {
+static void test_names_flags(void) {
 	t_traceroute tr;
 	t_options opts;
 	char *argv[] = {"ft_traceroute", "-n", "127.0.0.1", NULL};
+	char *resolve[] = {"ft_traceroute", "--resolve-hostnames", "127.0.0.1", NULL};
 
-#ifdef FT_BONUS
 	CHECK_INT(parse(&tr, &opts, 3, argv), 0);
 	CHECK_INT(opts.names, NAMES_HIDDEN);
-#else
-	/* the mandatory build has no name resolution at all, so no -n either */
-	CHECK_INT(parse(&tr, &opts, 3, argv), 1);
-#endif
+	CHECK_INT(parse(&tr, &opts, 3, resolve), 0);
+	CHECK_INT(opts.names, NAMES_LOOKUP);
 }
 
 int main(void) {
@@ -289,15 +269,11 @@ int main(void) {
 	RUN(test_help);
 	RUN(test_unknown_option);
 	RUN(test_numeric_options);
-	RUN(test_numeric_flag);
+	RUN(test_names_flags);
 	RUN(test_long_options);
-#ifdef FT_BONUS
 	RUN(test_string_options);
 	RUN(test_repeated_string_option);
-	RUN(test_bonus_numbers);
-#else
-	RUN(test_bonus_flags_absent);
-#endif
+	RUN(test_more_numbers);
 	RUN(test_options_after_destination);
 	RUN(test_queries_bounds);
 	RUN(test_rejected_queries_keep_default);

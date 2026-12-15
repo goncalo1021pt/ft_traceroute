@@ -32,27 +32,28 @@ How it works:
 Requirements: a C compiler, `make`, Linux. Raw sockets need root (or `CAP_NET_RAW`).
 
 ```
-make              # mandatory part
-make bonus        # mandatory part + the bonuses below
+make
 sudo ./ft_traceroute [options] <host>
 ./ft_traceroute --help
 ```
 
-`make` and `make bonus` use separate object directories and the binary is relinked when you
-switch between them.
-
 ### Mandatory part
 
-`-m/--max-hops`, `-p/--port`, `-q/--queries` (1 to 10), `-N/--sim-queries`, `--help`.
-The mandatory binary never resolves hop names: hops print as `ip (ip)`, and the lookup code is
-not even compiled in (`nm ft_traceroute | grep getnameinfo` finds nothing).
+`sudo ./ft_traceroute <host>`, where the host is an IPv4 address or a hostname, and `--help`.
+Hop names are not resolved: hops print as `ip (ip)`.
 
-### Bonus part (`make bonus`)
+### Bonus part
+
+There is a single build. The bonuses are options, and nothing changes unless you pass one.
 
 | Option | Effect |
 |---|---|
-| (default) | reverse DNS of every hop: `router.lan (10.0.0.1)` |
-| `-n` | do not resolve names, print the address only |
+| `--resolve-hostnames` | reverse DNS of every hop: `router.lan (10.0.0.1)` |
+| `-n` | print the address only: `10.0.0.1` |
+| `-m, --max-hops` | last hop to probe (1 to 255, default 30) |
+| `-p, --port` | destination port of the first probe (default 33434) |
+| `-q, --queries` | probes per hop (1 to 10, default 3) |
+| `-N, --sim-queries` | probes in flight at once (1 to 255, default 16) |
 | `-f, --first-ttl` | start at this hop instead of 1 |
 | `-w, --wait` | seconds to wait for each reply (1 to 60, default 5) |
 | `-t, --tos` | IP type of service, 0 to 255 |
@@ -72,8 +73,7 @@ Exit codes: 0 on success, 1 for a usage error, 2 for resolve, socket or send err
 | `make format` / `make format-check` | apply / verify the `.clang-format` style (needs `clang-format`) |
 | `make lint` | static analysis (needs `cppcheck`) |
 
-Add `MODE=bonus` to any of them to run it against the bonus build. CI
-(`.github/workflows/ci.yml`) runs everything for both builds on every pull request to `main`.
+CI (`.github/workflows/ci.yml`) runs everything on every pull request to `main`.
 
 ## Resources
 
